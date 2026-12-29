@@ -36,8 +36,13 @@ project with step-by-step instructions is in the sibling folder **`IOS app/`**.
 
 The `.ipa` has to be compiled on macOS with Xcode + CocoaPods. This Windows PC can prepare and
 sync the iOS project (`npm run sync:ios`), but it cannot run Xcode — the free GitHub Actions
-workflow (Option B) does the compile. An **unsigned `.ipa`** has already been built this way and
-is included at `IOS app/SixYard-unsigned.ipa` (install with Sideloadly / AltStore).
+workflow (Option B) does the compile. An **unsigned `.ipa`** has already been built this way on
+branch **`ios-app`** and is attached to the **`ios-v5.0-unsigned`** GitHub release:
+
+https://github.com/Jenil220705/Box-Booking-App/releases/download/ios-v5.0-unsigned/SixYard-unsigned.ipa
+
+(local copy: `IOS app/SixYard-unsigned.ipa`; install with Sideloadly / AltStore — they re-sign
+it with your Apple ID).
 
 ### Option A — On a Mac (Xcode)
 ```bash
@@ -50,20 +55,23 @@ DEVELOPMENT_TEAM=ABCDE12345 bash scripts/build-ios.sh
 ```
 
 ### Option B — GitHub Actions (free, unsigned IPA, no Apple account needed)
-Push the project to GitHub → **Actions** → **Build iOS IPA (unsigned)** → **Run workflow**.
-Download the `SixYard-unsigned-ipa` artifact and install it on the iPhone with
-**Sideloadly** or **AltStore** (these re-sign the app with your Apple ID; a free Apple ID
-signature lasts 7 days, a paid Developer account 1 year).
+Push the project to GitHub → **Actions** → **Build iOS IPA (unsigned)** → **Run workflow**
+(on branch `ios-app` it also runs automatically on every push). The workflow pins
+`runs-on: macos-15-intel` (Xcode 16.4) — the plain `macos-15` label is an arm64 runner that can
+sit in the queue for a long time. Download the `SixYard-unsigned-ipa` artifact and install it
+on the iPhone with **Sideloadly** or **AltStore** (these re-sign the app with your Apple ID;
+a free Apple ID signature lasts 7 days, a paid Developer account 1 year).
 
 ### Option C — Codemagic (signed IPA for TestFlight / App Store)
 `codemagic.yaml` has two workflows: `ios-unsigned` (no Apple account) and `ios-signed`
 (needs an Apple Developer Program membership + an App Store Connect integration in
 Codemagic — see the comments at the top of `codemagic.yaml`).
 
-> **Why no `.ipa` is in this folder:** Apple's build tools only run on macOS. The workflow in
-> Option B (`macos-15-intel` runner, Xcode 16.4) compiled the included unsigned IPA in
-> `IOS app/SixYard-unsigned.ipa`; for a signed TestFlight/App Store IPA use Option C or
-> Codemagic `ios-signed`.
+> **Why the `.ipa` is not committed to git:** Apple's build tools only run on macOS and build
+> binaries don't belong in source control. The workflow in Option B (`macos-15-intel` runner,
+> Xcode 16.4) built the unsigned IPA attached to the `ios-v5.0-unsigned` release (local copy
+> `IOS app/SixYard-unsigned.ipa`); for a signed TestFlight / App Store IPA use Option A on a
+> Mac with your Apple Developer team or Codemagic `ios-signed`.
 
 ### iOS-specific behaviour in the app
 - **Layout:** safe areas (notch / Dynamic Island / home indicator) via `viewport-fit=cover`,
