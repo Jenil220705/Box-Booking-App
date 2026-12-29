@@ -11,7 +11,15 @@ on:
 
 jobs:
   build-ipa:
-    runs-on: macos-15
+    name: Build IPA (${{ matrix.runner }})
+    # Two macOS pools in parallel: arm64 (macos-15) can have long queues,
+    # Intel (macos-15-intel) usually starts faster. First one to finish wins.
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        runner: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -75,6 +83,6 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SixYard-unsigned-ipa
+          name: SixYard-unsigned-ipa-${{ matrix.runner }}
           path: build/ipa/SixYard-unsigned.ipa
           if-no-files-found: error

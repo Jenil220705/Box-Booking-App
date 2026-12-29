@@ -49,7 +49,7 @@ DEVELOPMENT_TEAM=ABCDE12345 bash scripts/build-ios.sh
 
 ### Option B — GitHub Actions (free, unsigned IPA, no Apple account needed)
 Push the project to GitHub → **Actions** → **Build iOS IPA (unsigned)** → **Run workflow**.
-Download the `SixYard-unsigned-ipa` artifact and install it on the iPhone with
+Download the `SixYard-unsigned-ipa-macos-15-intel` (or `...-macos-15`) artifact and install it on the iPhone with
 **Sideloadly** or **AltStore** (these re-sign the app with your Apple ID; a free Apple ID
 signature lasts 7 days, a paid Developer account 1 year).
 
