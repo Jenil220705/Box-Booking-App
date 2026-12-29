@@ -35,7 +35,9 @@ deployment target iOS 13+, version 5.0, iPhone + iPad). A standalone copy of the
 project with step-by-step instructions is in the sibling folder **`IOS app/`**.
 
 The `.ipa` has to be compiled on macOS with Xcode + CocoaPods. This Windows PC can prepare and
-sync the iOS project (`npm run sync:ios`), but it cannot run Xcode.
+sync the iOS project (`npm run sync:ios`), but it cannot run Xcode — the free GitHub Actions
+workflow (Option B) does the compile. An **unsigned `.ipa`** has already been built this way and
+is included at `IOS app/SixYard-unsigned.ipa` (install with Sideloadly / AltStore).
 
 ### Option A — On a Mac (Xcode)
 ```bash
@@ -49,7 +51,7 @@ DEVELOPMENT_TEAM=ABCDE12345 bash scripts/build-ios.sh
 
 ### Option B — GitHub Actions (free, unsigned IPA, no Apple account needed)
 Push the project to GitHub → **Actions** → **Build iOS IPA (unsigned)** → **Run workflow**.
-Download the `SixYard-unsigned-ipa-macos-15-intel` (or `...-macos-15`) artifact and install it on the iPhone with
+Download the `SixYard-unsigned-ipa` artifact and install it on the iPhone with
 **Sideloadly** or **AltStore** (these re-sign the app with your Apple ID; a free Apple ID
 signature lasts 7 days, a paid Developer account 1 year).
 
@@ -58,8 +60,10 @@ signature lasts 7 days, a paid Developer account 1 year).
 (needs an Apple Developer Program membership + an App Store Connect integration in
 Codemagic — see the comments at the top of `codemagic.yaml`).
 
-> **Why no `.ipa` is included in this folder:** Apple's build tools only run on macOS.
-> Building the wrapper project on Windows is not possible. Use Option A, B or C above.
+> **Why no `.ipa` is in this folder:** Apple's build tools only run on macOS. The workflow in
+> Option B (`macos-15-intel` runner, Xcode 16.4) compiled the included unsigned IPA in
+> `IOS app/SixYard-unsigned.ipa`; for a signed TestFlight/App Store IPA use Option C or
+> Codemagic `ios-signed`.
 
 ### iOS-specific behaviour in the app
 - **Layout:** safe areas (notch / Dynamic Island / home indicator) via `viewport-fit=cover`,
