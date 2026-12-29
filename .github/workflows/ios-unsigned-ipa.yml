@@ -1,0 +1,80 @@
+name: Build iOS IPA (unsigned)
+
+# Click "Run workflow" in the GitHub Actions tab (or push to main/master/ios-app).
+# Produces SixYard-unsigned.ipa as a downloadable artifact - no Apple account
+# or signing certificate needed. Install it on an iPhone with Sideloadly / AltStore.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master, ios-app]
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Select Xcode 16 (Capacitor 6 is validated with Xcode 16.x)
+        run: |
+          set -e
+          for v in 16.4 16.3 16.2 16.1 16.0; do
+            if [ -d "/Applications/Xcode_${v}.app" ]; then
+              sudo xcode-select -s "/Applications/Xcode_${v}.app"
+              break
+            fi
+          done
+          xcodebuild -version
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Sync Capacitor iOS project
+        run: npx cap sync ios
+
+      - name: Install CocoaPods
+        run: |
+          cd ios/App
+          pod install
+
+      - name: Build app (unsigned, device SDK)
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -e
+          rm -rf build/ipa
+          mkdir -p build/ipa/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/App.app build/ipa/Payload/App.app
+          rm -rf build/ipa/Payload/App.app/_CodeSignature build/ipa/Payload/App.app/embedded.mobileprovision
+          cd build/ipa
+          zip -qry SixYard-unsigned.ipa Payload
+          ls -lh SixYard-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SixYard-unsigned-ipa
+          path: build/ipa/SixYard-unsigned.ipa
+          if-no-files-found: error

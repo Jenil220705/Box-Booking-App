@@ -1,13 +1,15 @@
 import React from "react";
 import { useApp } from "../context/AppContext";
-import { t12 } from "../utils/helpers";
+import { t12, isOvernight, bc, recurringStatusInfo } from "../utils/helpers";
 
 export default function RecurringCard({
   recurring,
+  statusInfo,
   onEdit,
   onDelete
 }) {
-    const { boxes } = useApp()
+    const { boxes, bookings } = useApp()
+    const st = statusInfo || recurringStatusInfo(recurring, bookings)
 
 const activeBoxes =
 boxes.filter(box => box.active)
@@ -39,6 +41,10 @@ activeBoxes.length > 1
 
         </div>
 
+        <div className="booking-card-badges">
+          <span className={`badge ${bc(st.status)}`}>{st.label}</span>
+        </div>
+
       </div>
 
       <div className="booking-grid">
@@ -53,8 +59,13 @@ activeBoxes.length > 1
         <div>
           <small>Time</small>
           <strong>
-            {t12(recurring.from)} - {t12(recurring.to)}
+            {t12(recurring.from)} - {t12(recurring.to)}{isOvernight(recurring.from, recurring.to) ? ' (+1 day)' : ''}
           </strong>
+        </div>
+
+        <div>
+          <small>Rate / Hour</small>
+          <strong>₹{Number(recurring.rate || 0).toLocaleString("en-IN")}</strong>
         </div>
 
         <div>
@@ -69,7 +80,7 @@ activeBoxes.length > 1
 
          {showBox && (
   <div>
-    <small>Ground</small>
+    <small>Box</small>
     <strong>{recurring.box || "-"}</strong>
   </div>
 )}

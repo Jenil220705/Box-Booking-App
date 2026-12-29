@@ -1,15 +1,23 @@
 {
   "appId": "com.hitzone.admin",
-  "appName": "HITZONE Admin",
+  "appName": "SixYard",
   "webDir": "dist",
+  "backgroundColor": "#f0f9ff",
   "server": {
     "androidScheme": "https",
     "cleartext": true
   },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#f0f9ff",
+    "zoomEnabled": false,
+    "scrollEnabled": true,
+    "allowsLinkPreview": false
+  },
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 0,
-      "backgroundColor": "#0EA5E9",
+      "backgroundColor": "#100000",
       "showSpinner": false
     },
     "StatusBar": {

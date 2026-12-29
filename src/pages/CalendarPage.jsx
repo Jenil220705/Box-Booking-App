@@ -1,43 +1,10 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import { useApp } from '../context/AppContext'
-import { t12, fmtD, bc, ini, clr, MONTHS, DAYS } from '../utils/helpers'
+import { t12, fmtD, bc, ini, clr, MONTHS, DAYS, allSegments, segTimeLabel, segNote } from '../utils/helpers'
 
 export default function CalendarPage({ onNewBooking, onRecurring }) {
   const { bookings, boxes, calM, calY, setCalM, setCalY } = useApp()
-  useEffect(() => {
-
-  console.log("==============")
-  console.log("BOOKINGS STATE")
-  console.log(bookings)
-
-  console.log("BOXES STATE")
-  console.log(boxes)
-
-  bookings.forEach(b => {
-
-    console.log(
-      "BOOKING ->",
-      b.date,
-      b.box_id,
-      typeof b.box_id
-    )
-
-  })
-
-  boxes.forEach(box => {
-
-    console.log(
-      "BOX ->",
-      box.id,
-      typeof box.id
-    )
-
-  })
-
-  console.log("==============")
-
-}, [bookings, boxes])
-  const [dayDetail, setDayDetail] = useState(null) // {date, list}
+  const [dayDetail, setDayDetail] = useState(null) // {date, segs}
 
   const changeMonth = (d) => {
     let m = calM + d, y = calY
@@ -52,26 +19,27 @@ export default function CalendarPage({ onNewBooking, onRecurring }) {
   const dInM = new Date(calY, calM+1, 0).getDate()
   const prevD = new Date(calY, calM, 0).getDate()
 
+  // Day-parts of bookings for active boxes (cancelled skipped). Overnight
+  // bookings are split at 12:00 AM, so the same booking shows on BOTH dates:
+  // the start date (until midnight) and the next date (after midnight).
+  const activeBoxIds = new Set(
+    boxes.filter(box => box.active).map(box => String(box.id))
+  )
+  const activeSegs = allSegments(bookings).filter(s =>
+    activeBoxIds.has(String(s.booking.box_id))
+  )
+  const segsOn = date => activeSegs
+    .filter(s => s.date === date)
+    .sort((a, b) => a.from.localeCompare(b.from))
+
   const calClick = (date) => {
-  const dayB = bookings.filter(
-  b =>
-    (b.date || b.booking_date) === date &&
-    b.status !== "cancelled" &&
-    boxes.some(
-      box =>
-        String(box.id) === String(b.box_id) &&
-        box.active
-    )
-)
-  if (dayB.length) {
-    setDayDetail({
-      date,
-      list: dayB
-    })
-  } else {
-    onNewBooking(null, date)
+    const daySegs = segsOn(date)
+    if (daySegs.length) {
+      setDayDetail({ date, segs: daySegs })
+    } else {
+      onNewBooking(null, date)
+    }
   }
-}
 
   const cells = []
   for (let i = first-1; i >= 0; i--)
@@ -79,44 +47,30 @@ export default function CalendarPage({ onNewBooking, onRecurring }) {
   for (let d = 1; d <= dInM; d++) {
     const ds = `${calY}-${String(calM+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`
     const isT = d===today.getDate() && calM===today.getMonth() && calY===today.getFullYear()
-   const dayB = bookings.filter(
-  b =>
-    (b.date || b.booking_date) === ds &&
-    b.status !== "cancelled" &&
-    boxes.some(
-      box =>
-        String(box.id) === String(b.box_id) &&
-        box.active
-    )
-)
-    cells.push({ day: d, ds, isToday: isT, bookings: dayB })
+    cells.push({ day: d, ds, isToday: isT, segs: segsOn(ds) })
   }
-  console.log("DAY DETAIL =>", dayDetail)
-const groupedBookings =
-  dayDetail
-    ? boxes
-        .filter(box => box.active)
-        .map(box => ({
-          ...box,
-          bookings: dayDetail.list.filter(
-            b => String(b.box_id) === String(box.id)
-          )
-        }))
-    : []
-    console.log("BOOKINGS =>", bookings)
-    bookings.forEach(b => {
-  console.log({
-    date: b.date,
-    booking_date: b.booking_date,
-    from: b.from,
-    start_time: b.start_time,
-    to: b.to,
-    end_time: b.end_time,
-    name: b.name,
-    customer_name: b.customer_name
-  });
-});
-console.log("BOXES =>", boxes)
+
+  const boxName = id => boxes.find(x => String(x.id) === String(id))?.name || 'Box'
+
+  const groupedBookings =
+    dayDetail
+      ? boxes
+          .filter(box => box.active)
+          .map(box => ({
+            ...box,
+            segs: dayDetail.segs.filter(
+              s => String(s.booking.box_id) === String(box.id)
+            )
+          }))
+      : []
+
+  const dayHours = dayDetail
+    ? Math.round(dayDetail.segs.reduce((sum, s) => sum + (Number(s.hours) || 0), 0) * 10) / 10
+    : 0
+  const dayAmount = dayDetail
+    ? dayDetail.segs.reduce((sum, s) => sum + (Number(s.amount) || 0), 0)
+    : 0
+
   return (
     <div className="page">
       <div
@@ -161,19 +115,13 @@ console.log("BOXES =>", boxes)
               onClick={() => !c.otherMonth && calClick(c.ds)}
             >
               <div className="cal-dn">{c.day}</div>
-              {(c.bookings||[]).slice(0,2).map((b,j) => (
+              {(c.segs||[]).slice(0,2).map((s,j) => (
                 <div key={j} className="cal-ev">
-  {
-    boxes.find(
-  x => String(x.id) === String(b.box_id)
-)?.name
-    || 'Box'
-  }
-  {' '}
-  {t12(b.from)}
-</div>
+                  {boxName(s.booking.box_id)}{' '}
+                  {s.carryOver ? '↳ ' : ''}{t12(s.from)}{s.continuesNext || s.carryOver ? ' 🌙' : ''}
+                </div>
               ))}
-              {(c.bookings||[]).length > 2 && <div style={{fontSize:'9px',color:'var(--tx3)'}}>+{c.bookings.length-2} more</div>}
+              {(c.segs||[]).length > 2 && <div style={{fontSize:'9px',color:'var(--tx3)'}}>+{c.segs.length-2} more</div>}
             </div>
           ))}
         </div>
@@ -184,8 +132,19 @@ console.log("BOXES =>", boxes)
             <span className="ct">📅 Bookings on {fmtD(dayDetail.date)}</span>
             <span className="cl" onClick={() => setDayDetail(null)}>Close ✕</span>
           </div>
+          <div style={{
+            display:'flex', flexWrap:'wrap', gap:'8px', alignItems:'center',
+            marginBottom:'4px', fontSize:'13px', color:'var(--tx2)'
+          }}>
+            <span style={{fontWeight:700,color:'var(--blue)'}}>
+              Day total: {dayHours}h · ₹{dayAmount.toLocaleString('en-IN')}
+            </span>
+            <span style={{fontSize:'11px',color:'var(--tx3)'}}>
+              (overnight bookings are split — after 12:00 AM counts on the next date)
+            </span>
+          </div>
           <div>
-           
+
     {groupedBookings.map(box => (
   <div key={box.id}>
 
@@ -198,7 +157,7 @@ console.log("BOXES =>", boxes)
       🏏 {box.name}
     </h3>
 
-    {box.bookings.length === 0 ? (
+    {box.segs.length === 0 ? (
 
       <div
         style={{
@@ -211,10 +170,13 @@ console.log("BOXES =>", boxes)
 
     ) : (
 
-      box.bookings.map(b => (
-
+      box.segs.map(seg => {
+        const b = seg.booking
+        const note = segNote(seg)
+        const rate = Math.round(Number(seg.rate) || 0)
+        return (
         <div
-          key={b.id}
+          key={seg.date + b.id}
           className="bi"
         >
           <div
@@ -232,13 +194,19 @@ console.log("BOXES =>", boxes)
             <div className="bi-name">
               {b.name}
             </div>
+            <div className="bi-sub" style={{fontSize:'11px',color:'var(--tx3)'}}>
+              {seg.hours}h · ₹{rate.toLocaleString('en-IN')}/hr · ₹{(Number(seg.amount)||0).toLocaleString('en-IN')}
+            </div>
+            {note && (
+              <div style={{fontSize:'11px',color:'var(--pur, #6366f1)',fontWeight:600,marginTop:'2px'}}>
+                {note}
+              </div>
+            )}
           </div>
 
           <div className="bi-r">
             <div className="bi-time">
-              {t12(b.from)}
-              -
-              {t12(b.to)}
+              {segTimeLabel(seg)}
             </div>
 
             <span
@@ -248,14 +216,14 @@ console.log("BOXES =>", boxes)
             </span>
           </div>
         </div>
-
-      ))
+        )
+      })
 
     )}
 
   </div>
 ))}
-            
+
           </div>
         </div>
       )}

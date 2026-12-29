@@ -6,7 +6,7 @@ import { supabase } from '../supabase'
 export default function CustModal({ open, onClose, editId }) {
 const {
   customers,
-  setCustomers,
+  loadCustomers,
   showToast
 } = useApp()
   const [cName, setCName] = useState('')
@@ -25,8 +25,24 @@ const {
 
  const handleSave = async () => {
 
-  if (!cName || !cPhone) {
+  const phone = cPhone.replace(/\D/g, '').slice(0, 10)
+  const name = cName.trim()
+
+  if (!name || !phone) {
     showToast('Name and phone required', 'e')
+    return
+  }
+  if (phone.length !== 10) {
+    showToast('Enter valid 10 digit mobile number', 'e')
+    return
+  }
+
+  // Prevent duplicate customers with the same number
+  const duplicate = customers.find(
+    c => c.phone === phone && c.id !== editId
+  )
+  if (duplicate) {
+    showToast(`${duplicate.name} already has this number`, 'e')
     return
   }
 
@@ -34,60 +50,34 @@ const {
 
     const { error } = await supabase
       .from('customers')
-      .update({
-        name: cName,
-        phone: cPhone,
-        notes: cNotes
-      })
+      .update({ name, phone, notes: cNotes })
       .eq('id', editId)
 
     if (error) {
       console.error(error)
-      showToast('Update Failed', 'e')
-      return
-    }
-    showToast('Updated ✅', 's')
-
-onClose()
-
-return
-
-  } else {
-
-    const { data, error } = await supabase
-      .from('customers')
-      .insert([
-        {
-          name: cName,
-          phone: cPhone,
-          notes: cNotes
-        }
-      ])
-      .select()
-
-    if (error) {
-      console.error(error)
-      showToast('Add Failed', 'e')
+      showToast('Could not update customer', 'e')
       return
     }
 
-    const updated = [
-      ...customers,
-      {
-        id: data[0].id,
-        name: cName,
-        phone: cPhone,
-        notes: cNotes,
-        cnt: 0,
-        last: 'Never'
-      }
-    ]
-
-    setCustomers(updated)
-
-    showToast('Added ✅', 's')
+    await loadCustomers()
+    showToast('Customer updated', 's')
+    onClose()
+    return
   }
 
+  const { data, error } = await supabase
+    .from('customers')
+    .insert([{ name, phone, notes: cNotes, cnt: 0, last: 'Never' }])
+    .select()
+
+  if (error) {
+    console.error(error)
+    showToast('Could not add customer', 'e')
+    return
+  }
+
+  await loadCustomers()
+  showToast('Customer added', 's')
   onClose()
 }
 
@@ -106,7 +96,7 @@ return
         </div>
         <div className="fg">
           <label className="flbl">Mobile *</label>
-          <input className="fi" type="tel" value={cPhone} onChange={e => setCPhone(e.target.value)} placeholder="+91 98765 43210"/>
+          <input className="fi" type="tel" inputMode="numeric" maxLength={10} value={cPhone} onChange={e => setCPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="9876543210"/>
         </div>
         <div className="fg">
           <label className="flbl">Notes</label>

@@ -1,11 +1,14 @@
 import React from 'react'
 import { useApp } from '../context/AppContext'
+import logo from '../assets/sixyard-logo.png'
 
 const PAGE_TITLES = {
   dashboard: 'Dashboard',
   calendar: 'Calendar',
+  slots: 'Slot Status',
   bookings: 'Bookings',
   recurring: 'Recurring Bookings',
+  expenses: 'Expenses',
   customers: 'Customers',
   reports: 'Reports',
   notifications: 'Notifications',
@@ -47,11 +50,15 @@ export default function Navbar() {
         <button className="ic-btn" onClick={() => go('notifications')} style={{position:'relative'}}>
           🔔{hasUnread && <span className="ndot"/>}
         </button>
-        <div
-          className="av"
-          style={{background:'var(--blue)',color:'#fff',width:'32px',height:'32px',fontSize:'11px',borderRadius:'50%',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',fontWeight:700,flexShrink:0}}
+        <button
+          type="button"
+          className="acct-av"
           onClick={() => go('settings')}
-        >HA</div>
+          aria-label="Account settings"
+          title="SixYard Admin"
+        >
+          <img src={logo} alt="SixYard Admin account" />
+        </button>
       </div>
     </header>
   )

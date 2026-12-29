@@ -1,39 +1,31 @@
-import React, { useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import React, { useEffect, useRef, useState } from 'react'
 import { AppProvider, useApp } from './context/AppContext'
 import AuthPage from './components/AuthPage'
 import Sidebar from './components/Sidebar'
 import Navbar from './components/Navbar'
 import Toast from './components/Toast'
+import ExitModal from './components/ExitModal'
+import SendConfirmModal from './components/SendConfirmModal'
+import LoginCricketAnim from './components/LoginCricketAnim'
 import BookingModal from './components/BookingModal'
 import RecurModal from './components/RecurModal'
 import CustModal from './components/CustModal'
 
 import Dashboard from './pages/Dashboard'
 import CalendarPage from './pages/CalendarPage'
+import SlotsPage from './pages/SlotsPage'
 import BookingsPage from './pages/BookingsPage'
 import RecurringPage from './pages/RecurringPage'
 import CustomersPage from './pages/CustomersPage'
 import ReportsPage from './pages/ReportsPage'
 import NotificationsPage from './pages/NotificationsPage'
 import SettingsPage from './pages/SettingsPage'
-import { useEffect } from 'react'
 import { supabase } from './supabase'
+import { isIOS } from './utils/platform'
 import ExpensesPage from './pages/ExpensesPage'
 
 function AppShell() {
-  const { currentPage, go, save } = useApp()
-  const [loggedIn, setLoggedIn] = useState(false)
-
-  useEffect(() => {
-
-  supabase.auth.getSession().then(({ data: { session } }) => {
-    if (session) {
-      setLoggedIn(true)
-    }
-  })
-
-}, [])
+  const { currentPage, go, authed, authReady, sidebarOpen, setSidebarOpen, dark } = useApp()
 
   // Booking modal state
   const [bookingOpen, setBookingOpen] = useState(false)
@@ -51,16 +43,116 @@ const [recurEditData, setRecurEditData] = useState(null)
   const [custOpen, setCustOpen] = useState(false)
   const [custEditId, setCustEditId] = useState(null)
 
-  const handleLogin = () => { setLoggedIn(true) }
- const handleLogout = async () => {
+  // Exit confirmation (Android back button while on the Dashboard)
+  const [exitOpen, setExitOpen] = useState(false)
 
-  await supabase.auth.signOut()
+  // Cricket intro overlay: only after a fresh successful login (never on a
+  // restored session / page refresh). The Dashboard loads underneath it.
+  const [loginAnim, setLoginAnim] = useState(false)
 
-  save()
+  // Android hardware / gesture back:
+  // - login animation → skip it
+  // - any open modal → close it
+  // - any other page → Dashboard
+  // - Dashboard → ask "Exit app?" instead of closing instantly
+  const backRef = useRef(null)
+  backRef.current = () => {
+    if (loginAnim) { setLoginAnim(false); return }
+    if (exitOpen) { setExitOpen(false); return }
+    if (bookingOpen) { setBookingOpen(false); return }
+    if (recurOpen) { setRecurOpen(false); setRecurEditData(null); return }
+    if (custOpen) { setCustOpen(false); return }
+    if (sidebarOpen) { setSidebarOpen(false); return }
+    if (currentPage !== 'dashboard') { go('dashboard'); return }
+    setExitOpen(true)
+  }
 
-  setLoggedIn(false)
+  // Mobile sidebar drawer: while open, freeze the page behind it so ONLY the
+  // sidebar menu scrolls. Restored on close / logout / unmount, and closed
+  // automatically if the window grows into the desktop layout.
+  useEffect(() => {
+    if (!sidebarOpen || !authed) return
+    const html = document.documentElement
+    const body = document.body
+    html.classList.add('sb-lock')
+    body.classList.add('sb-lock')
+    const onResize = () => { if (window.innerWidth > 960) setSidebarOpen(false) }
+    window.addEventListener('resize', onResize)
+    return () => {
+      html.classList.remove('sb-lock')
+      body.classList.remove('sb-lock')
+      window.removeEventListener('resize', onResize)
+    }
+  }, [sidebarOpen, authed, setSidebarOpen])
 
-}
+  useEffect(() => {
+    let disposed = false
+    let removeNative = null
+
+    // Capacitor Android back button (hardware button / back gesture).
+    // NOTE: the Android plugin also fires a DOM "backbutton" event on document
+    // (which bubbles to window), so we deliberately listen on a different
+    // event name for browser/test use to avoid handling one press twice.
+    import('@capacitor/app')
+      .then(({ App: CapApp }) => {
+        if (disposed) return
+        CapApp.addListener('backButton', () => backRef.current())
+          .then(handle => {
+            if (disposed) handle.remove()
+            else removeNative = () => handle.remove()
+          })
+          .catch(() => {})
+      })
+      .catch(() => {})
+
+    const onBack = () => backRef.current()
+    window.addEventListener('sixyard-back', onBack)
+    return () => {
+      disposed = true
+      window.removeEventListener('sixyard-back', onBack)
+      if (removeNative) removeNative()
+    }
+  }, [])
+
+  // iPhone/iPad status bar: dark icons on the light theme, light icons in dark
+  // mode (the login screen is always the light blue/white theme). Web and
+  // Android are intentionally untouched.
+  useEffect(() => {
+    if (!isIOS()) return
+    let cancelled = false
+    import('@capacitor/status-bar')
+      .then(({ StatusBar, Style }) => {
+        if (cancelled) return
+        // Capacitor naming: Style.Dark = light text (for dark backgrounds),
+        // Style.Light = dark text (for light backgrounds).
+        const forDarkBackground = authed && dark
+        StatusBar.setStyle({ style: forDarkBackground ? Style.Dark : Style.Light }).catch(() => {})
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [authed, dark])
+
+  const exitApp = async () => {
+    setExitOpen(false)
+    try {
+      const { App: CapApp } = await import('@capacitor/app')
+      await CapApp.exitApp()
+    } catch (e) {
+      try { window.close() } catch (e2) {}
+    }
+  }
+
+  // login state comes from the context (Supabase session)
+  // Start the cricket intro as soon as Sign In is pressed; cancel it if the
+  // credentials are rejected, and keep it for the Dashboard once auth succeeds.
+  const handleLoginStart = () => { go('dashboard'); setLoginAnim(true) }
+  const handleLoginFail = () => setLoginAnim(false)
+  const handleLogin = () => setLoginAnim(true)
+  const handleLogout = async () => {
+    setLoginAnim(false)
+    setSidebarOpen(false)
+    await supabase.auth.signOut()
+  }
 
   // Open booking modal: id=edit, date+from=prefill for quick book
   const openBookingModal = (id = null, date = null, from = null) => {
@@ -71,11 +163,6 @@ const [recurEditData, setRecurEditData] = useState(null)
   }
 
   const openRecurModal = (group = null) => {
-
-  console.log(
-    "OPEN RECUR =>",
-    group
-  )
 
   if (
     group &&
@@ -96,7 +183,25 @@ const [recurEditData, setRecurEditData] = useState(null)
   const openCustModal = () => { setCustEditId(null); setCustOpen(true) }
   const openEditCust = (id) => { setCustEditId(id); setCustOpen(true) }
 
-  if (!loggedIn) return <AuthPage onLogin={handleLogin} />
+  if (!authReady) {
+    return (
+      <>
+        <div style={{display:'flex',alignItems:'center',justifyContent:'center',height:'100vh',color:'var(--tx3)',fontSize:'14px'}}>
+          Loading…
+        </div>
+        <ExitModal open={exitOpen} onCancel={() => setExitOpen(false)} onExit={exitApp} />
+      </>
+    )
+  }
+
+  if (!authed) {
+    return (
+      <>
+        <AuthPage onLogin={handleLogin} onLoginStart={handleLoginStart} onLoginFail={handleLoginFail} />
+        <ExitModal open={exitOpen} onCancel={() => setExitOpen(false)} onExit={exitApp} />
+      </>
+    )
+  }
 
   return (
     <>
@@ -106,127 +211,69 @@ const [recurEditData, setRecurEditData] = useState(null)
   <div className="main">
     <Navbar />
 
-    <AnimatePresence mode="wait">
+    
 
       {currentPage === 'dashboard' && (
-        <motion.div
-          key="dashboard"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -20 }}
-          transition={{ duration: 0.35 }}
-        >
-          <Dashboard
+        <Dashboard
             onNewBooking={(id, date, from) => openBookingModal(id, date, from)}
-            onRecurring={openRecurModal}
           />
-        </motion.div>
+        
       )}
 
       {currentPage === 'calendar' && (
-  <motion.div
-    key="calendar"
-    initial={{ opacity: 0, y: 20 }}
-    animate={{ opacity: 1, y: 0 }}
-    exit={{ opacity: 0, y: -20 }}
-    transition={{ duration: 0.35 }}
-  >
-    <CalendarPage
+  <CalendarPage
       onNewBooking={(id, date) => openBookingModal(id, date)}
       onRecurring={openRecurModal}
     />
-  </motion.div>
+  
+)}
+
+      {currentPage === 'slots' && (
+  <SlotsPage
+      onNewBooking={(id, date, from) => openBookingModal(id, date, from)}
+    />
 )}
 
       {currentPage === 'bookings' && (
-  <motion.div
-    key="bookings"
-    initial={{ opacity: 0, y: 20 }}
-    animate={{ opacity: 1, y: 0 }}
-    exit={{ opacity: 0, y: -20 }}
-    transition={{ duration: 0.35 }}
-  >
-    <BookingsPage
+  <BookingsPage
       onNewBooking={(id) => openBookingModal(id)}
       onRecurring={openRecurModal}
     />
-  </motion.div>
+  
 )}
 
       {currentPage === 'recurring' && (
-  <motion.div
-    key="recurring"
-    initial={{ opacity: 0, y: 20 }}
-    animate={{ opacity: 1, y: 0 }}
-    exit={{ opacity: 0, y: -20 }}
-    transition={{ duration: 0.35 }}
-  >
-    <RecurringPage
+  <RecurringPage
       onRecurring={openRecurModal}
     />
-  </motion.div>
+  
 )}
       {currentPage === 'customers' && (
-  <motion.div
-    key="customers"
-    initial={{ opacity: 0, y: 20 }}
-    animate={{ opacity: 1, y: 0 }}
-    exit={{ opacity: 0, y: -20 }}
-    transition={{ duration: 0.35 }}
-  >
-    <CustomersPage
+  <CustomersPage
       onAddCust={openCustModal}
       onEditCust={openEditCust}
     />
-  </motion.div>
+  
 )}
 
       {currentPage === 'reports' && (
-  <motion.div
-    key="reports"
-    initial={{ opacity: 0, y: 20 }}
-    animate={{ opacity: 1, y: 0 }}
-    exit={{ opacity: 0, y: -20 }}
-    transition={{ duration: 0.35 }}
-  >
-    <ReportsPage />
-  </motion.div>
+  <ReportsPage />
+  
 )}
       {currentPage === 'notifications' && (
-  <motion.div
-    key="notifications"
-    initial={{ opacity: 0, y: 20 }}
-    animate={{ opacity: 1, y: 0 }}
-    exit={{ opacity: 0, y: -20 }}
-    transition={{ duration: 0.35 }}
-  >
-    <NotificationsPage />
-  </motion.div>
+  <NotificationsPage />
+  
 )}
       {currentPage === 'settings' && (
-  <motion.div
-    key="settings"
-    initial={{ opacity: 0, y: 20 }}
-    animate={{ opacity: 1, y: 0 }}
-    exit={{ opacity: 0, y: -20 }}
-    transition={{ duration: 0.35 }}
-  >
-    <SettingsPage />
-  </motion.div>
+  <SettingsPage />
+  
 )}
       {currentPage === 'expenses' && (
-  <motion.div
-    key="expenses"
-    initial={{ opacity: 0, y: 20 }}
-    animate={{ opacity: 1, y: 0 }}
-    exit={{ opacity: 0, y: -20 }}
-    transition={{ duration: 0.35 }}
-  >
-    <ExpensesPage />
-  </motion.div>
+  <ExpensesPage />
+  
 )}
 
-    </AnimatePresence>
+    
 
   </div>
 </div>
@@ -255,7 +302,14 @@ const [recurEditData, setRecurEditData] = useState(null)
         onClose={() => setCustOpen(false)}
         editId={custEditId}
       />
+      <ExitModal
+        open={exitOpen}
+        onCancel={() => setExitOpen(false)}
+        onExit={exitApp}
+      />
+      <SendConfirmModal />
       <Toast />
+      {loginAnim && <LoginCricketAnim onDone={() => setLoginAnim(false)} />}
     </>
   )
 }

@@ -1,7 +1,20 @@
 import React from 'react'
-import { fmtD, t12, bc } from '../utils/helpers'
+import { fmtD, t12, bc, calcH, isOvernight, segTimeLabel, segNote, t12s } from '../utils/helpers'
 
-export default function ReportCard({ booking }) {
+export default function ReportCard({ booking, seg }) {
+  const fullHrs = calcH(booking.from, booking.to)
+  const overnight = isOvernight(booking.from, booking.to)
+
+  // In month/week reports an overnight booking is shown as its day-parts;
+  // `seg` carries the part for one date (hours/amount/date/time).
+  const hrs = seg ? seg.hours : fullHrs
+  const amount = seg ? (Number(seg.amount) || 0) : (booking.amount || 0)
+  const rate = seg
+    ? (Math.round(Number(seg.rate) || 0) || (hrs ? Math.round(amount / hrs) : 0))
+    : (Number(booking.rate_per_hour) || (hrs ? Math.round(amount / hrs) : 0))
+  const dateShown = seg ? seg.date : booking.date
+  const note = seg ? segNote(seg) : ''
+
   return (
     <div className="cc">
 
@@ -38,7 +51,7 @@ export default function ReportCard({ booking }) {
 
         <div className="cs">
           <div className="csv">
-            {fmtD(booking.date)}
+            {fmtD(dateShown)}
           </div>
           <div className="csl">
             Date
@@ -47,7 +60,7 @@ export default function ReportCard({ booking }) {
 
         <div className="cs">
           <div className="csv">
-            {t12(booking.from)}
+            {seg ? t12s(seg.from) : t12(booking.from)}
           </div>
           <div className="csl">
             From
@@ -56,10 +69,28 @@ export default function ReportCard({ booking }) {
 
         <div className="cs">
           <div className="csv">
-            {t12(booking.to)}
+            {seg ? t12s(seg.to) : <>{t12(booking.to)}{overnight ? ' (+1d)' : ''}</>}
           </div>
           <div className="csl">
             To
+          </div>
+        </div>
+
+        <div className="cs">
+          <div className="csv">
+            {hrs}h
+          </div>
+          <div className="csl">
+            Hours
+          </div>
+        </div>
+
+        <div className="cs">
+          <div className="csv">
+            ₹{rate.toLocaleString("en-IN")}
+          </div>
+          <div className="csl">
+            Rate / hr
           </div>
         </div>
 
@@ -70,7 +101,7 @@ export default function ReportCard({ booking }) {
               color: "var(--blue)"
             }}
           >
-            ₹{(booking.amount || 0).toLocaleString("en-IN")}
+            ₹{amount.toLocaleString("en-IN")}
           </div>
 
           <div className="csl">
@@ -79,6 +110,8 @@ export default function ReportCard({ booking }) {
         </div>
 
       </div>
+
+      {note && <div className="seg-note" style={{marginTop:'10px'}}>{note}</div>}
 
     </div>
   )

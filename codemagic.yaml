@@ -1,25 +1,97 @@
+# Codemagic CI/CD for SixYard Admin (iOS)
+#
+# Two workflows:
+#   1. ios-unsigned  - builds SixYard-unsigned.ipa with NO Apple account needed.
+#                      Download the artifact and install with Sideloadly / AltStore.
+#   2. ios-signed    - builds a signed IPA ready for TestFlight / App Store.
+#                      Requires an Apple Developer Program membership ($99/yr):
+#                        a) Codemagic > Teams > Integrations > Developer Portal:
+#                           connect App Store Connect and name the integration
+#                           SIXYARD_APP_STORE_CONNECT (or change the name below).
+#                        b) The bundle id com.hitzone.admin must exist in your
+#                           Apple Developer account (Xcode / Developer portal).
+#
+# Capacitor 6 is built and tested with Xcode 16.x. If Codemagic no longer offers
+# Xcode 16.4, change `xcode: 16.4` to `xcode: latest`.
+
 workflows:
-  ios-capacitor:
-    name: iOS Capacitor Build
+  ios-unsigned:
+    name: SixYard iOS - unsigned IPA (no Apple account needed)
     max_build_duration: 60
     environment:
-      node: 20
-      xcode: latest
+      node: 20.18.0
+      xcode: 16.4
       cocoapods: default
     scripts:
-      - name: Install dependencies
-        script: npm install
+      - name: Install npm dependencies
+        script: npm ci
       - name: Build web app
         script: npm run build
-      - name: Sync Capacitor
+      - name: Sync Capacitor iOS project
         script: npx cap sync ios
       - name: Install CocoaPods
         script: |
           cd ios/App
           pod install
-      - name: Build iOS app (unsigned)
+      - name: Build unsigned .ipa
+        script: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          rm -rf build/ipa
+          mkdir -p build/ipa/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/App.app build/ipa/Payload/App.app
+          rm -rf build/ipa/Payload/App.app/_CodeSignature build/ipa/Payload/App.app/embedded.mobileprovision
+          cd build/ipa
+          zip -qry SixYard-unsigned.ipa Payload
+          ls -lh SixYard-unsigned.ipa
+    artifacts:
+      - build/ipa/*.ipa
+
+  ios-signed:
+    name: SixYard iOS - signed IPA (TestFlight / App Store)
+    max_build_duration: 90
+    integrations:
+      app_store_connect: SIXYARD_APP_STORE_CONNECT
+    environment:
+      node: 20.18.0
+      xcode: 16.4
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.hitzone.admin
+    scripts:
+      - name: Install npm dependencies
+        script: npm ci
+      - name: Build web app
+        script: npm run build
+      - name: Sync Capacitor iOS project
+        script: npx cap sync ios
+      - name: Install CocoaPods
         script: |
           cd ios/App
-          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphonesimulator -derivedDataPath build
+          pod install
+      - name: Set up code signing profiles
+        script: xcode-project use-profiles
+      - name: Build signed IPA
+        script: |
+          xcode-project build-ipa \
+            --workspace ios/App/App.xcworkspace \
+            --scheme App
     artifacts:
-      - ios/App/build/**/*.app
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      email:
+        recipients:
+          - hitzone28@gmail.com
+        notify:
+          success: true
+          failure: true

@@ -1,5 +1,6 @@
 import React from 'react'
 import { useApp } from '../context/AppContext'
+import logo from '../assets/sixyard-logo.png'
 
 export default function Sidebar({ onLogout }) {
   const { currentPage, go, sidebarOpen, setSidebarOpen, bookings, notifs } = useApp()
@@ -14,10 +15,10 @@ export default function Sidebar({ onLogout }) {
       <div className={`sb-ov${sidebarOpen ? ' on' : ''}`} onClick={() => setSidebarOpen(false)} />
       <nav className={`sidebar${sidebarOpen ? ' open' : ''}`} id="sidebar">
         <div className="sb-top">
-          <div className="sb-icon">🏏</div>
+          <div className="sb-logo"><img src={logo} alt="SixYard logo" /></div>
           <div>
-            <div className="sb-name">HITZONE</div>
-            <div className="sb-sub">Box Cricket</div>
+            <div className="sb-name">SixYard</div>
+            <div className="sb-sub">Box Cricket · v5.0</div>
           </div>
         </div>
         <div className="sb-nav">
@@ -35,6 +36,9 @@ export default function Sidebar({ onLogout }) {
             </div>
             <div className={`sbi${currentPage==='recurring'?' active':''}`} onClick={() => nav('recurring')}>
               <span className="sbi-ic">🔁</span>Recurring
+            </div>
+            <div className={`sbi${currentPage==='slots'?' active':''}`} onClick={() => nav('slots')}>
+              <span className="sbi-ic">🕒</span>Slot Status
             </div>
           </div>
           <div className="sb-sec">
@@ -66,14 +70,14 @@ export default function Sidebar({ onLogout }) {
         </div>
         <div className="sb-bot">
           <div className="sb-admin">
-            <div className="av" style={{background:'var(--blue)',color:'#fff'}}>HA</div>
+            <div className="acct-av"><img src={logo} alt="SixYard Admin account" /></div>
             <div
   style={{
     flex:1,
     minWidth:0
   }}
 >
-              <div className="sb-aname">Hitzone Admin</div>
+              <div className="sb-aname">SixYard Admin</div>
               <div className="sb-arole">Owner · Full Access</div>
             </div>
             <button className="logout-btn" onClick={onLogout}>🚪</button>

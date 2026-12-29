@@ -1,7 +1,8 @@
 import React from 'react'
 import { supabase } from '../supabase'
 import { useApp } from '../context/AppContext'
-import { t12 } from '../utils/helpers'
+import { useIsListCard, useNow } from '../utils/hooks'
+import { t12, isOvernight, bc, recurringStatusInfo } from '../utils/helpers'
 import RecurringCard from "../components/RecurringCard";
 
 export default function RecurringPage({
@@ -12,65 +13,52 @@ export default function RecurringPage({
   const {
   recurGroups,
   setRecurGroups,
+  bookings,
   showToast,
   loadCustomers,
+  addNotif,
   boxes
 } = useApp()
+  const isCardList = useIsListCard()
+
+  // Refresh every 30s so the remaining-weeks/days countdown and the switch
+  // to "completed" happen automatically as the sessions finish.
+  const now = useNow(30000)
+  const statusOf = (r) => recurringStatusInfo(r, bookings, now)
 
   const delRecur = async (group) => {
 
-  if (
-    !window.confirm(
-      "Delete this recurring booking?"
-    )
-  ) return
+    if (!window.confirm("Delete this recurring booking?\nAll its bookings will be deleted too.")) return
 
-  const { error } =
-    await supabase
+    const { error: bErr } = await supabase
       .from("bookings")
       .delete()
-      .eq(
-        "recurring_group_id",
-        group.gid
-      )
+      .eq("recurring_group_id", group.gid)
 
-await supabase
-  .from("recurring_groups")
-  .delete()
-  .eq(
-    "id",
-    group.gid
-  )
+    if (bErr) {
+      showToast(bErr.message, "e")
+      return
+    }
 
-  if (error) {
+    const { error: gErr } = await supabase
+      .from("recurring_groups")
+      .delete()
+      .eq("id", group.gid)
 
-    alert(error.message)
+    if (gErr) {
+      showToast(gErr.message, "e")
+      return
+    }
 
-    return
-
+    setRecurGroups(recurGroups.filter(x => x.gid !== group.gid))
+    addNotif(
+      'Recurring Deleted – ' + group.name,
+      `${(group.days || []).join(', ')} · ${t12(group.from)}–${t12(group.to)}${isOvernight(group.from, group.to) ? ' (next day)' : ''} · ${group.weeks} weeks · ${group.created} bookings removed · ${group.box || 'Box'}`,
+      'delete'
+    )
+    await loadCustomers()
+    showToast("Recurring deleted", "s")
   }
-
-  const updated =
-  recurGroups.filter(
-    x => x.gid !== group.gid
-  )
-
-setRecurGroups(updated)
-
-localStorage.setItem(
-  "hz_r",
-  JSON.stringify(updated)
-)
-
-// 👇 Customers realtime reload
-await loadCustomers()
-
-showToast(
-  "Recurring deleted",
-  "s"
-)
-
-}
 
 const activeBoxes = boxes.filter(box => box.active)
 const showBoxColumn = activeBoxes.length > 1
@@ -98,52 +86,88 @@ const showBoxColumn = activeBoxes.length > 1
           <div style={{fontSize:'13px',color:'var(--bd)',lineHeight:1.6}}>
             Select customer name, time slot, which days (Mon/Tue/Wed etc), and how many weeks.
             System automatically creates all bookings. Example: Select <strong>Mon + Wed</strong> for <strong>4 weeks</strong> → 8 bookings created instantly.
+            <br />
+            Status updates by itself: pending with the remaining weeks/days (e.g. <strong>2 weeks pending</strong>, <strong>3 days pending</strong>) and becomes <strong>completed</strong> only after the last session's time is over.
           </div>
         </div>
       </div>
 
+      {isCardList ? (
+<div className="booking-mobile-list">
+
+  {recurGroups.length ? (
+
+    recurGroups.map(r => (
+
+      <RecurringCard
+        key={r.gid}
+        recurring={r}
+        statusInfo={statusOf(r)}
+        onEdit={onRecurring}
+        onDelete={delRecur}
+      />
+
+    ))
+
+  ) : (
+
+    <div
+      style={{
+        textAlign:"center",
+        padding:"40px",
+        color:"var(--tx3)"
+      }}
+    >
+      No recurring bookings yet.
+    </div>
+
+  )}
+
+</div>
+
+      ) : (
       <div className="desktop-booking-table">
 <div className="tw">
-        <table>
+        <table className="list-table recurring-list-table">
           <thead>
             <tr>
-<th>Customer</th>
-<th>Days</th>
-<th>Time</th>
-<th>Weeks</th>
-<th>Bookings</th>
+<th className="col-cust">Customer</th>
+<th className="col-days">Days</th>
+<th className="col-time">Time</th>
+<th className="col-weeks">Weeks</th>
+<th className="col-bookings">Bookings</th>
+<th className="col-rstatus">Status</th>
 
-{showBoxColumn && <th>Box</th>}
+{showBoxColumn && <th className="col-box">Box</th>}
 
-<th>Created</th>
-<th>Actions</th>
+<th className="col-opt">Created</th>
+<th className="col-acts">Actions</th>
 </tr>
           </thead>
           <tbody>
-            {recurGroups.length ? recurGroups.map((r, i) => (
+            {recurGroups.length ? recurGroups.map((r) => {
+              const st = statusOf(r)
+              return (
               <tr key={r.gid}>
-                <td>
+                <td className="col-cust">
                   <div style={{fontWeight:700}}>{r.name}</div>
                   <div style={{fontSize:'12px',color:'var(--tx3)'}}>📱 {r.phone||'—'}</div>
                 </td>
                 
-                <td><span style={{background:'var(--bl)',color:'var(--blue)',padding:'3px 10px',borderRadius:'99px',fontSize:'12px',fontWeight:700}}>{r.days.join(', ')}</span></td>
-                <td style={{fontFamily:"'Space Grotesk',sans-serif",fontWeight:700}}>{t12(r.from)}–{t12(r.to)}</td>
-                <td style={{fontWeight:600}}>{r.weeks} weeks</td>
-                <td><span style={{background:'#dcfce7',color:'#16a34a',padding:'3px 10px',borderRadius:'99px',fontSize:'12px',fontWeight:700}}>{r.created} bookings</span></td>
+                <td className="col-days"><span style={{background:'var(--bl)',color:'var(--blue)',padding:'3px 10px',borderRadius:'99px',fontSize:'12px',fontWeight:700}}>{r.days.join(', ')}</span></td>
+                <td className="col-time" style={{fontFamily:"'Space Grotesk',sans-serif",fontWeight:700,whiteSpace:'nowrap'}}>{t12(r.from)}–{t12(r.to)}{isOvernight(r.from, r.to) ? ' (+1 day)' : ''}</td>
+                <td className="col-weeks" style={{fontWeight:600}}>{r.weeks} weeks</td>
+                <td className="col-bookings"><span style={{background:'#dcfce7',color:'#16a34a',padding:'3px 10px',borderRadius:'99px',fontSize:'12px',fontWeight:700}}>{r.created} bookings</span></td>
+                <td className="col-rstatus">
+                  <span className={`badge ${bc(st.status)}`}>{st.label}</span>
+                </td>
                 {showBoxColumn && (
-  <td>{r.box || '-'}</td>
+  <td className="col-box">{r.box || '-'}</td>
 )}
-                <td style={{fontSize:'13px',color:'var(--tx2)'}}>{r.createdOn||'—'}</td>
-                <td>
+                <td className="col-opt" style={{fontSize:'13px',color:'var(--tx2)'}}>{r.createdOn||'—'}</td>
+                <td className="col-acts">
 
-  <div
-    className="acts"
-    style={{
-      display: "flex",
-      gap: "8px"
-    }}
-  >
+  <div className="acts">
 
     <button
 
@@ -153,10 +177,7 @@ const showBoxColumn = activeBoxes.length > 1
 
       onClick={() => {
 
-  console.log(
-    "CLICKED =>",
-    r
-  )
+  
 
   onRecurring(r)
 
@@ -186,44 +207,17 @@ const showBoxColumn = activeBoxes.length > 1
 
 </td>
               </tr>
-            )) : (
-              <tr><td colSpan={showBoxColumn ? 8 : 7} style={{textAlign:'center',padding:'30px',color:'var(--tx3)'}}>No recurring bookings yet. Click "Create Recurring" to start.</td></tr>
+              )
+            }) : (
+              <tr><td colSpan={showBoxColumn ? 9 : 8} style={{textAlign:'center',padding:'30px',color:'var(--tx3)'}}>No recurring bookings yet. Click "Create Recurring" to start.</td></tr>
             )}
           </tbody>
         </table>
       </div>
       </div>
 
-<div className="booking-mobile-list">
 
-  {recurGroups.length ? (
-
-    recurGroups.map(r => (
-
-      <RecurringCard
-        key={r.gid}
-        recurring={r}
-        onEdit={onRecurring}
-        onDelete={delRecur}
-      />
-
-    ))
-
-  ) : (
-
-    <div
-      style={{
-        textAlign:"center",
-        padding:"40px",
-        color:"var(--tx3)"
-      }}
-    >
-      No recurring bookings yet.
-    </div>
-
-  )}
-
-</div>
+      )}
     </div>
   )
 }
