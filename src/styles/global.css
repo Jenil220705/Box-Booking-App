@@ -2418,8 +2418,7 @@ table.list-table td{white-space:nowrap}
   color:var(--tx);cursor:pointer;font-family:inherit;text-align:left;min-width:0;
   transition:all .15s;-webkit-tap-highlight-color:transparent;
 }
-/* Explicit grid cells: Today | Tomorrow | calendar icon (the hidden date input
-   overlaps the icon cell in column 3, row 1). */
+/* Explicit grid cells: Today | Tomorrow | calendar icon button. */
 .tsl-tab-today{grid-column:1;grid-row:1}
 .tsl-tab-tomorrow{grid-column:2;grid-row:1}
 .tsl-cal-btn{grid-column:3;grid-row:1}
@@ -2429,8 +2428,8 @@ table.list-table td{white-space:nowrap}
 .tsl-tab-lbl{font-size:13.5px;font-weight:700;line-height:1.25}
 .tsl-tab-date{font-size:11.5px;font-weight:500;opacity:.78;white-space:nowrap}
 
-/* Small calendar icon button beside Tomorrow — clicking it opens the full
-   calendar picker to choose any date. */
+/* Small calendar icon button beside Tomorrow — tapping it opens the custom
+   SlotDatePicker month-calendar modal (works on iOS, Android and desktop). */
 .tsl-cal-btn{
   display:flex;align-items:center;justify-content:center;align-self:stretch;
   width:52px;min-width:52px;padding:0;border-radius:12px;border:1.5px solid var(--bdr);
@@ -2442,16 +2441,44 @@ table.list-table td{white-space:nowrap}
 .tsl-cal-btn:focus-visible{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(14,165,233,.2)}
 .tsl-cal-btn.active{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 6px 16px rgba(14,165,233,.26)}
 .tsl-cal-ico{width:20px;height:20px;display:block;flex-shrink:0}
-.tsl-date-inp{
-  grid-column:3;grid-row:1;width:100%;height:100%;min-width:0;margin:0;padding:0;border:none;outline:none;
-  background:transparent;opacity:0;pointer-events:none;color-scheme:light;
+/* Custom month-calendar modal opened by the Slot Status calendar icon (and the
+   "Today" shortcut inside it). Plain buttons so it always opens in iOS WKWebView. */
+.dp-modal{width:min(390px,95vw);padding:20px 18px 16px}
+.dp-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.dp-nav{
+  width:40px;height:40px;padding:0 0 3px;border:1.5px solid var(--bdr);border-radius:11px;
+  background:none;color:var(--tx2);font-size:22px;line-height:1;font-family:inherit;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .15s;
 }
-/* Fallback for browsers without showPicker(): the native date input replaces
-   the tabs row while focused so a date can still be picked. */
-.tsl-date-inp.is-native{
-  grid-column:1/-1;z-index:3;opacity:1;pointer-events:auto;
-  border:1.5px solid var(--blue);border-radius:12px;background:var(--card);color:var(--tx);
-  font-family:'Outfit',sans-serif;font-size:13px;font-weight:600;padding:0 12px;
+.dp-nav:hover{background:var(--blue);border-color:var(--blue);color:#fff}
+.dp-month{flex:1;min-width:0;text-align:center;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:17px;color:var(--tx)}
+.dp-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.dp-dow{text-align:center;font-size:10.5px;font-weight:700;color:var(--tx3);text-transform:uppercase;letter-spacing:.4px;padding:4px 0 6px}
+.dp-empty{height:42px}
+.dp-day{
+  position:relative;height:42px;min-width:0;padding:0;border:1.5px solid transparent;border-radius:11px;
+  background:transparent;color:var(--tx);font-family:'Outfit',sans-serif;font-weight:600;font-size:14px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  transition:background-color .12s,border-color .12s,color .12s; -webkit-tap-highlight-color:transparent;
+}
+.dp-day:hover{background:var(--bl);border-color:var(--blue);color:var(--bd)}
+.dp-day.today{border-color:var(--blue);color:var(--bd)}
+.dp-day.sel,.dp-day.sel:hover{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 5px 14px rgba(14,165,233,.28)}
+.dp-num{line-height:1}
+.dp-dot{width:5px;height:5px;border-radius:50%;background:#ef4444;display:inline-block}
+.dp-day .dp-dot{position:absolute;left:50%;bottom:5px;transform:translateX(-50%)}
+.dp-day.sel .dp-dot{background:#fff}
+.dp-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--bdr)}
+.dp-legend{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--tx3);font-weight:500;white-space:nowrap}
+.dp-today-btn{width:auto !important;min-width:92px;height:36px;padding:0 18px !important;font-size:13px;flex:0 0 auto;justify-content:center}
+.dark .dp-nav:hover{color:#fff}
+.dark .dp-day:hover{background:rgba(14,165,233,.14);color:#bae6fd}
+.dark .dp-day.today{color:#7dd3fc}
+.dark .dp-day.sel,.dark .dp-day.sel:hover{background:var(--blue);border-color:var(--blue);color:#fff}
+@media (max-width:360px){
+  .dp-modal{padding:16px 12px 12px}
+  .dp-day,.dp-empty{height:38px}
+  .dp-grid{gap:2px}
 }
 
 .tsl-grid{
@@ -2499,8 +2526,6 @@ table.list-table td{white-space:nowrap}
 .dark .tsl-tag{background:rgba(248,113,113,.18);color:#fca5a5}
 .dark .tsl-tab:hover{background:rgba(14,165,233,.16)}
 .dark .tsl-cal-btn:hover{background:rgba(14,165,233,.12);border-color:var(--blue);color:#bae6fd}
-.dark .tsl-date-inp{color-scheme:dark}
-.dark .tsl-date-inp.is-native{background:var(--card);color:var(--tx)}
 
 /* Bookings table: must still fit the desktop card — even on a 1280px laptop
    (242px sidebar + page padding ≈ 978px). */

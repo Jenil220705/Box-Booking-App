@@ -1,7 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useApp } from '../context/AppContext'
 import { TODAY, TMR, fmtD, hoursLabel, t12 } from '../utils/helpers'
 import { buildBookedBlocks } from '../utils/slots'
+import SlotDatePicker from './SlotDatePicker'
 
 const DAY_TABS = [
   { key: 'today', label: 'Today', date: TODAY, empty: 'No bookings today' },
@@ -27,7 +29,7 @@ export default function SlotStatusCard({ onEditBooking }) {
   // 'today' | 'tomorrow' | 'custom'
   const [dayKey, setDayKey] = useState('today')
   const [customDate, setCustomDate] = useState('')
-  const dateInpRef = useRef(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
 
   const custom = dayKey === 'custom' && !!customDate
   const tab = DAY_TABS.find(t => t.key === dayKey) || DAY_TABS[0]
@@ -72,19 +74,9 @@ export default function SlotStatusCard({ onEditBooking }) {
     setDayKey('custom')
   }
 
-  // Clicking the small calendar icon opens the full calendar picker
-  // (showPicker). Browsers without showPicker fall back to revealing the
-  // native date input over the tabs row.
-  const openCalendar = () => {
-    const inp = dateInpRef.current
-    if (!inp) return
-    if (typeof inp.showPicker === 'function') {
-      try { inp.showPicker(); return } catch {}
-    }
-    inp.classList.add('is-native')
-    try { inp.focus(); inp.click() } catch {}
-  }
-
+  // Tapping the calendar icon opens our own month calendar modal. It is built
+  // from normal buttons instead of a hidden <input type="date"> + showPicker()/
+  // click(), because iOS WKWebView ignores script-opened native date pickers.
   const heading = custom ? fullDate(activeDate) : `${tab.label} · ${fmtD(tab.date)}`
   const emptyText = custom ? `No bookings on ${fmtD(activeDate)}` : tab.empty
 
@@ -116,9 +108,10 @@ export default function SlotStatusCard({ onEditBooking }) {
         <button
           type="button"
           className={`tsl-cal-btn${custom ? ' active' : ''}`}
-          onClick={openCalendar}
+          onClick={() => setPickerOpen(true)}
           aria-label={customDate ? `Pick another date (currently ${pickedDate(customDate)})` : 'Pick another date from the calendar'}
-          aria-pressed={custom}
+          aria-haspopup="dialog"
+          aria-expanded={pickerOpen}
           title={customDate ? `Pick another date · ${pickedDate(customDate)}` : 'Pick another date'}
         >
           <svg className="tsl-cal-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -130,16 +123,6 @@ export default function SlotStatusCard({ onEditBooking }) {
             <circle cx="15.7" cy="14.2" r="1.1" fill="currentColor" stroke="none" />
           </svg>
         </button>
-        <input
-          ref={dateInpRef}
-          type="date"
-          className="tsl-date-inp"
-          value={customDate}
-          onChange={e => { e.target.classList.remove('is-native'); pickDate(e.target.value) }}
-          onBlur={e => e.target.classList.remove('is-native')}
-          tabIndex={-1}
-          aria-hidden="true"
-        />
       </div>
 
       <div className="tsl-grid">
@@ -162,6 +145,16 @@ export default function SlotStatusCard({ onEditBooking }) {
           <div className="tsl-empty">{emptyText}</div>
         )}
       </div>
+
+      {pickerOpen && createPortal(
+        <SlotDatePicker
+          value={custom ? customDate : activeDate}
+          bookings={bookings}
+          onPick={pickDate}
+          onClose={() => setPickerOpen(false)}
+        />,
+        document.body
+      )}
     </div>
   )
 }
