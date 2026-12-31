@@ -1,7 +1,7 @@
 # SixYard Box Cricket — Admin Panel (v5.0)
 
 React + Capacitor application for **Android, iOS (iPhone / iPad) and the web**, converted from the original HTML project.
-App version: **v5.0** (Android `versionCode 5` / `versionName "5.0"`; iOS `MARKETING_VERSION 5.0`, build `5`).
+App version: **v5.0** (Android `versionCode 5` / `versionName "5.0"`; iOS `MARKETING_VERSION 5.0`, build `6`).
 
 ## Prerequisites
 - Node.js >= 18
@@ -37,7 +37,8 @@ project with step-by-step instructions is in the sibling folder **`IOS app/`**.
 The `.ipa` has to be compiled on macOS with Xcode + CocoaPods. This Windows PC can prepare and
 sync the iOS project (`npm run sync:ios`), but it cannot run Xcode — the free GitHub Actions
 workflow (Option B) does the compile. An **unsigned `.ipa`** has already been built this way on
-branch **`ios-app`** and is attached to the **`ios-v5.0-unsigned`** GitHub release:
+branch **`ios-app`** (latest: build 6, run `52907505863`) and is attached to the
+**`ios-v5.0-unsigned`** GitHub release:
 
 https://github.com/Jenil220705/Box-Booking-App/releases/download/ios-v5.0-unsigned/SixYard-unsigned.ipa
 
@@ -84,6 +85,11 @@ Codemagic — see the comments at the top of `codemagic.yaml`).
 - **CSV export:** on iOS the report CSV is written to the app cache and opened in the native
   iOS share sheet (Save to Files, WhatsApp, Mail, AirDrop…). Android/web keep the normal
   download. The browser Print button is hidden on iOS (not supported by WKWebView).
+- **Slot Status calendar:** the Dashboard calendar icon opens a built-in month picker
+  modal built from normal buttons (`SlotDatePicker.jsx`). iOS WKWebView ignores a hidden
+  `<input type="date">` opened by script (`showPicker()`/`.click()`), so the previous
+  icon did nothing on iPhone; the modal works on iOS, Android and desktop, marks dates
+  with bookings with a red dot and has a Today shortcut.
 - **Everything else** (Supabase login, realtime sync, instant booking, slot status, recurring,
   customers, expenses, notifications, settings, OTP password change, cricket login animation)
   runs the same React code as Android.
@@ -141,10 +147,12 @@ Supabase setup (recommended for server-side enforcement):
   is taken, so the next walk-in can be added quickly.
 - **Slot Status** (Dashboard): only **booked (red)** blocks are listed, with **Today /
   Tomorrow** tabs and a small **calendar icon button** right beside Tomorrow (same row,
-  on desktop and phones alike). Clicking/tapping the calendar icon opens the calendar
-  date picker (`showPicker()`, with a native input fallback) so any other date's
-  bookings can be viewed right on the Dashboard; the icon turns blue while a custom
-  date is active (no "Full slot status" link — that view stays in the sidebar). Each booking
+  on desktop and phones alike). Tapping the calendar icon opens a built-in month-calendar
+  picker (`SlotDatePicker.jsx` — plain buttons, no native `showPicker()`, so it works in
+  iPhone WKWebView as well as Android and desktop): dates with bookings show a red dot,
+  arrows change the month, and a **Today** shortcut jumps back. Picking a date shows
+  that date's bookings right on the Dashboard; the icon turns blue while a custom date
+  is active (no "Full slot status" link — that view stays in the sidebar). Each booking
   is **one block** with that customer's own full timing (e.g. a 9–11 PM booking shows as
   a single `9:00 – 11:00 PM` block, never split into hourly 9–10 / 10–11 rows); free
   hours are not shown, cancelled bookings are skipped, blocks are sorted by start time,
@@ -224,7 +232,8 @@ src/
     Toast.jsx               # Toast notifications
     BookingModal.jsx        # Add/edit booking modal
     InstantBookingCard.jsx  # Dashboard ⚡ Instant Fast Booking card
-    SlotStatusCard.jsx      # Dashboard Slot Status widget (Today / Tomorrow + calendar icon date picker)
+    SlotStatusCard.jsx      # Dashboard Slot Status widget (Today / Tomorrow + calendar icon)
+    SlotDatePicker.jsx      # Month-calendar modal for Slot Status (works on iOS WKWebView)
     RecurModal.jsx          # Recurring booking modal
     CustModal.jsx           # Customer add/edit modal
   pages/
